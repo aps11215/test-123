@@ -1,0 +1,404 @@
+<title>Simple Clock</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clock">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@300;400;500&display=swap">
+<style>
+  /* Layout: one screen, clock centred; dial above digits in portrait, beside them in landscape. */
+  :root {
+    --bg: #f2f1ef;
+    --surface: #ffffff;
+    --fg: #1d1b19;
+    --muted: #6f6a64;
+    --line: #d8d4ce;
+    --accent: #e3700b;
+    --knob: #ffffff;
+    --scrim: rgba(20, 18, 16, 0.35);
+    --font-display: "Space Grotesk", ui-rounded, -apple-system, system-ui, sans-serif;
+    --font-ui: "Inter", -apple-system, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131211;
+      --surface: #1e1c1a;
+      --fg: #f3f0ec;
+      --muted: #9d978f;
+      --line: #3a3632;
+      --accent: #ff9637;
+      --knob: #ffffff;
+      --scrim: rgba(0, 0, 0, 0.55);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131211;
+    --surface: #1e1c1a;
+    --fg: #f3f0ec;
+    --muted: #9d978f;
+    --line: #3a3632;
+    --accent: #ff9637;
+    --knob: #ffffff;
+    --scrim: rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+
+  html { height: 100%; box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: inherit; }
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(24px, 5vh, 44px);
+  }
+  @media (min-aspect-ratio: 5/4) {
+    .app { flex-direction: row; gap: clamp(32px, 6vw, 72px); }
+  }
+
+  /* Analog dial */
+  .dial {
+    width: min(78vw, 46vh, 360px);
+    max-width: 100%;
+    aspect-ratio: 1;
+    flex: none;
+  }
+  @media (min-aspect-ratio: 5/4) {
+    .dial { width: min(40vw, 72vh, 380px); }
+  }
+  .dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .face { fill: var(--surface); stroke: var(--fg); stroke-width: 2.2; }
+  .tick { stroke: var(--muted); stroke-width: 0.9; stroke-linecap: round; }
+  .tick.hour { stroke: var(--fg); stroke-width: 2.4; }
+  .num {
+    fill: var(--fg);
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 14px;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .hand { stroke-linecap: round; }
+  .hand.hour { stroke: var(--fg); stroke-width: 6.5; }
+  .hand.minute { stroke: var(--fg); stroke-width: 4.2; }
+  .hand.second { stroke: var(--accent); stroke-width: 1.6; }
+  .pin { fill: var(--accent); }
+  .pin-dot { fill: var(--surface); }
+
+  /* Digital readout */
+  .readout { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+  .time {
+    display: flex;
+    align-items: baseline;
+    gap: 0.18em;
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: clamp(56px, 19vw, 104px);
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ampm {
+    font-size: 0.3em;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .date { font-size: clamp(16px, 4.4vw, 20px); color: var(--muted); text-align: center; }
+
+  /* Settings button */
+  .gear {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    right: calc(max(16px, env(safe-area-inset-right, 0px)) - 4px);
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .gear:hover { color: var(--fg); }
+  .gear:focus-visible, .done:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Settings sheet */
+  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; }
+  .sheet {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 480px);
+    z-index: 21;
+    background: var(--surface);
+    color: var(--fg);
+    border-radius: 18px 18px 0 0;
+    padding: 8px max(20px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 20px) max(20px, env(safe-area-inset-left, 0px));
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
+    animation: rise 0.22s ease-out;
+  }
+  @keyframes rise { from { transform: translate(-50%, 24px); opacity: 0.4; } }
+  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 10px 6px;
+  }
+  .sheet-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .done {
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: 600 17px var(--font-ui);
+    padding: 8px 4px;
+    cursor: pointer;
+  }
+  .group-label {
+    margin: 14px 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
+    font-size: 16px;
+  }
+  .row:last-of-type { border-bottom: 0; }
+  .note { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .note.warn { color: var(--accent); }
+
+  .switch {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    position: relative;
+    width: 51px;
+    height: 31px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--line);
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .switch::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: var(--knob);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s;
+  }
+  .switch:checked { background: var(--accent); }
+  .switch:checked::before { transform: translateX(20px); }
+  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .switch, .switch::before { transition: none; } }
+</style>
+
+<main class="app">
+  <div class="dial" id="dial">
+    <svg viewBox="-100 -100 200 200" role="img" aria-label="Analog clock" id="dial-svg">
+      <circle class="face" r="96"></circle>
+      <g id="ticks"></g>
+      <g id="numbers"></g>
+      <line class="hand hour" id="hand-hour" x1="0" y1="8" x2="0" y2="-46"></line>
+      <line class="hand minute" id="hand-minute" x1="0" y1="10" x2="0" y2="-70"></line>
+      <line class="hand second" id="hand-second" x1="0" y1="16" x2="0" y2="-80"></line>
+      <circle class="pin" r="4.5"></circle>
+      <circle class="pin-dot" r="1.6"></circle>
+    </svg>
+  </div>
+
+  <div class="readout">
+    <div class="time" id="time" aria-hidden="true">
+      <span id="digits">10:09:30</span>
+      <span class="ampm" id="ampm">AM</span>
+    </div>
+    <div class="date" id="date">Thursday, November 26, 2026</div>
+  </div>
+</main>
+
+<button class="gear" id="open-settings" type="button" aria-label="Settings" aria-haspopup="dialog">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+    <line x1="4" y1="7" x2="20" y2="7"></line>
+    <line x1="4" y1="17" x2="20" y2="17"></line>
+    <circle cx="9" cy="7" r="2.4" fill="var(--bg)"></circle>
+    <circle cx="15" cy="17" r="2.4" fill="var(--bg)"></circle>
+  </svg>
+</button>
+
+<div class="scrim" id="scrim" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <div class="sheet-head">
+    <h2 id="sheet-title">Settings</h2>
+    <button class="done" id="close-settings" type="button">Done</button>
+  </div>
+
+  <p class="group-label">Display</p>
+  <label class="row" for="opt-24h">24-hour time <input class="switch" type="checkbox" id="opt-24h"></label>
+  <label class="row" for="opt-seconds">Show seconds <input class="switch" type="checkbox" id="opt-seconds"></label>
+  <label class="row" for="opt-analog">Show analog clock <input class="switch" type="checkbox" id="opt-analog"></label>
+
+  <p class="group-label">Screen</p>
+  <label class="row" for="opt-awake">Keep screen awake <input class="switch" type="checkbox" id="opt-awake"></label>
+  <p class="note" id="awake-note">Stops the screen from dimming while the clock is open, which is handy for a bedside or desk clock.</p>
+</section>
+
+<script>
+(() => {
+  const STORAGE_KEY = "simple-clock-settings";
+  const defaults = { use24Hour: false, showSeconds: true, showAnalog: true, keepAwake: false };
+  const settings = { ...defaults };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    for (const key of Object.keys(defaults)) {
+      if (typeof saved[key] === "boolean") settings[key] = saved[key];
+    }
+  } catch (e) { /* storage unavailable: use defaults */ }
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) { /* ignore */ }
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const svgNS = "http://www.w3.org/2000/svg";
+
+  // Build the dial: 60 ticks and 12 numbers.
+  const ticks = $("ticks");
+  for (let i = 0; i < 60; i++) {
+    const isHour = i % 5 === 0;
+    const line = document.createElementNS(svgNS, "line");
+    line.setAttribute("class", isHour ? "tick hour" : "tick");
+    line.setAttribute("x1", "0");
+    line.setAttribute("x2", "0");
+    line.setAttribute("y1", isHour ? "-80" : "-85");
+    line.setAttribute("y2", "-90");
+    line.setAttribute("transform", `rotate(${i * 6})`);
+    ticks.appendChild(line);
+  }
+  const numbers = $("numbers");
+  for (let h = 1; h <= 12; h++) {
+    const a = (h * 30 * Math.PI) / 180;
+    const t = document.createElementNS(svgNS, "text");
+    t.setAttribute("class", "num");
+    t.setAttribute("x", (66 * Math.sin(a)).toFixed(2));
+    t.setAttribute("y", (-66 * Math.cos(a)).toFixed(2));
+    t.textContent = String(h);
+    numbers.appendChild(t);
+  }
+
+  const pad = (n) => String(n).padStart(2, "0");
+  const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const shortTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+  function render(now) {
+    const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+
+    // Analog hands (0° = 12 o'clock). No transition, so 59 → 0 never spins backwards.
+    const minuteExact = m + s / 60;
+    const hourExact = (h % 12) + minuteExact / 60;
+    $("hand-hour").setAttribute("transform", `rotate(${hourExact * 30})`);
+    $("hand-minute").setAttribute("transform", `rotate(${minuteExact * 6})`);
+    $("hand-second").setAttribute("transform", `rotate(${s * 6})`);
+    $("hand-second").style.display = settings.showSeconds ? "" : "none";
+    $("dial-svg").setAttribute("aria-label", `Analog clock showing ${shortTime.format(now)}`);
+
+    // Digital
+    const hours = settings.use24Hour ? pad(h) : String(h % 12 || 12);
+    $("digits").textContent = `${hours}:${pad(m)}` + (settings.showSeconds ? `:${pad(s)}` : "");
+    $("ampm").textContent = h < 12 ? "AM" : "PM";
+    $("ampm").hidden = settings.use24Hour;
+    $("date").textContent = dateFormat.format(now);
+  }
+
+  function tick() {
+    const now = new Date();
+    render(now);
+    setTimeout(tick, 1000 - now.getMilliseconds() + 5);
+  }
+
+  // Keep screen awake (Screen Wake Lock API)
+  let wakeLock = null;
+  const note = $("awake-note");
+  const noteText = note.textContent;
+  async function applyKeepAwake() {
+    if (!settings.keepAwake) {
+      if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+      note.textContent = noteText;
+      note.classList.remove("warn");
+      return;
+    }
+    try {
+      if (!("wakeLock" in navigator)) throw new Error("unsupported");
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+      note.textContent = "The screen will stay on while the clock is open.";
+      note.classList.remove("warn");
+    } catch (e) {
+      note.textContent = "This browser didn't allow it. Open the clock straight in Safari, or turn Auto-Lock off in iPhone Settings → Display & Brightness.";
+      note.classList.add("warn");
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && settings.keepAwake && !wakeLock) applyKeepAwake();
+  });
+
+  // Settings sheet
+  const options = { "opt-24h": "use24Hour", "opt-seconds": "showSeconds", "opt-analog": "showAnalog", "opt-awake": "keepAwake" };
+  for (const [id, key] of Object.entries(options)) {
+    const input = $(id);
+    input.checked = settings[key];
+    input.addEventListener("change", () => {
+      settings[key] = input.checked;
+      save();
+      applySettings();
+      if (key === "keepAwake") applyKeepAwake();
+    });
+  }
+
+  function applySettings() {
+    $("dial").hidden = !settings.showAnalog;
+    render(new Date());
+  }
+
+  const sheet = $("sheet"), scrim = $("scrim"), opener = $("open-settings");
+  function openSheet() { sheet.hidden = false; scrim.hidden = false; $("close-settings").focus(); }
+  function closeSheet() { sheet.hidden = true; scrim.hidden = true; opener.focus(); }
+  opener.addEventListener("click", openSheet);
+  $("close-settings").addEventListener("click", closeSheet);
+  scrim.addEventListener("click", closeSheet);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeSheet(); });
+
+  applySettings();
+  if (settings.keepAwake) applyKeepAwake();
+  tick();
+})();
+</script>
